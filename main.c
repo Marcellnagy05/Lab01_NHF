@@ -8,19 +8,6 @@
 #define BASE 100000000
 #define BASE_DIGITS 9
 // #endregion
-typedef enum TokenType
-{
-    TOKEN_NUMBER,
-    TOKEN_OPERATOR,
-    TOKEN_END
-} TokenType;
-
-typedef struct Token
-{
-    TokenType tokenType;
-    char op;
-    bigInt *num;
-} Token;
 
 typedef struct bigInt
 {
@@ -28,6 +15,7 @@ typedef struct bigInt
     unsigned int *digits;
     size_t length;
     size_t capacity;
+    int *operatorIndexes;
 } bigInt;
 
 // #region Functions
@@ -40,59 +28,55 @@ void freeBigInt(bigInt *num)
     }
 }
 
-bool isOperator(char c){
-  if(c == '+' || c == '-' || c == '*' || c == '/'){
-
-  }
-} 
-
-Token ReadTokens(FILE *f){
-    Token t = {0};
-    char c;
-
-    do{
-        c = fgetc(f);
-    }while(isspace(c));
-
-    if(c == EOF){
-        t.tokenType = TOKEN_END;
-        return t;
-    }
-
-    if(c == '+' || c == '-' || c == '/' || c == '*'){
-        t.tokenType = TOKEN_OPERATOR;
-        t.op = (char)c;
-        return t;
-    }
-
-    ungetc(c,f);
-    t.tokenType = TOKEN_NUMBER;
-    t.num = ReadFromFile(f);
-    return t;
+bool isOperator(char c)
+{
+    if (c == '+' || c == '-' || c == '*' || c == '/')
+        return true;
+    return false;
 }
 
-bigInt *ReadFromFile(FILE *f)
+bigInt *ReadBigIntFromFile(FILE *f)
 {
-    size_t bufferSize = 1024;
+    size_t tempBufferSize = 1024;
+    size_t operatorBufferSize = 0;
     size_t length = 0;
-    char *buffer = malloc(bufferSize);
+    int opIndex = 0;
+    char* tempBuffer = malloc(tempBufferSize);
+    char *numBuffer = NULL;
+    char *operatorBuffer = malloc(operatorBufferSize);
     int c;
 
     while ((c = fgetc(f)) != EOF && c != '\n' && !isspace(c))
     {
-        if (length + 1 >= bufferSize)
+        if (length + 1 >= tempBufferSize)
         {
-            bufferSize *= 2;
-            buffer = realloc(buffer, bufferSize);
+            tempBufferSize *= 2;
+            tempBuffer = realloc(tempBuffer, tempBufferSize);
         }
-        buffer[length++] = (char)c;
-    }
-    buffer[length] = '\0';
+        if (!isOperator((char)c))
+        {
+            tempBuffer[length++] = (char)c;
+        }
+        else if(isOperator((char)c)){
+            opIndex = (int)length;
+            operatorBufferSize += 1;
+            operatorBuffer = realloc(operatorBuffer, operatorBufferSize + 1);
+            operatorBuffer[operatorBufferSize - 1] = (char)c;
 
-    int sign = 1;
+            numBuffer = realloc(numBuffer, tempBufferSize);
+            memcpy(numBuffer,tempBuffer,length);
+            tempBufferSize = 1024; 
+            free(tempBuffer);
+            tempBuffer = malloc(tempBufferSize);
+        }
+    }
+    numBuffer[length] = '\0';
+    operatorBuffer[operatorBufferSize] = '\0';
+
+    int sign = 0;
     size_t start = 0;
 
-    if (buffer[0] == '-')
+    if (numBuffer[0] == '-')
     {
         sign = -1;
         start = 1;
@@ -106,6 +90,11 @@ bigInt *ReadFromFile(FILE *f)
     num->length = 0;
     num->capacity = calcCapacity;
     num->digits = calloc(calcCapacity, sizeof(unsigned int));
+    num->operatorIndexes = calloc(operatorBufferSize, sizeof(int));
+
+    for(int i = 0; i < operatorBufferSize; i++){
+        num->operatorIndexes[i] = opIndex;
+    }
 
     for (long i = length; i > (long)start; i -= BASE_DIGITS)
     {
@@ -113,14 +102,19 @@ bigInt *ReadFromFile(FILE *f)
         int segmentLength = i - segmentStart;
         char segment[BASE_DIGITS + 1];
 
-        memcpy(segment, buffer + segmentStart, segmentLength);
+        memcpy(segment, numBuffer + segmentStart, segmentLength);
         segment[segmentLength] = '\0';
 
         num->digits[num->length++] = atoi(segment);
     }
 
-    free(buffer);
+    free(numBuffer);
     return num;
+}
+
+bigInt **SeparateMainBigIntArr(bigInt *numbers){
+    size_t numcounter = 0;
+
 }
 // #endregion
 
@@ -132,35 +126,26 @@ int main()
         perror("input.txt megnyitása sikertelen");
         return 1;
     }
-    // #region Read from file
-    // FILE *input = fopen("input.txt", "r");
-    // FILE *output = fopen("output.txt", "w");
 
-    // if (!input || !output)
-    // {
-    //     printf("File opening failed!");
-    //     return 1;
-    // }
-    // fclose(input);
-    // fclose(output);
-    // #endregion
-    bigInt *num = ReadFromFile(inputFile);
+    bigInt *num = ReadBigIntFromFile(inputFile);
+    int opIndex = num->operatorIndexes[0]; 
+    printf("Operator index: %d", opIndex);
+    int opIndexLength = sizeof(num->operatorIndexes) / sizeof(num->operatorIndexes[0]);
+    bigInt *firstNum;
 
-    for (int i = num->length - 1; i >= 0; i--)
-    {
-        if (i == (int)num->length - 1)
-        {
-            // az utolsó blokk (legmagasabb) -> nincs előzéró
-            printf("[%u]", num->digits[i]);
-        }
-        else
-        {
-            // a többi blokk -> mindig BASE_DIGITS számjegy, nullával feltöltve
-            printf("[%0*u]", BASE_DIGITS, num->digits[i]);
-        }
-    }
-    printf("\n");
+    printf("\n 1st op index: %d", num->operatorIndexes[0]);
+    printf("\n 2nd op index: %d", num->operatorIndexes[1]);
+    printf("\nIndexes count: %d", opIndexLength);
 
+    // firstNum->sign = num->sign;
+    // firstNum->length = (opIndex / BASE_DIGITS + 1) - BASE_DIGITS + 1;
+    // firstNum->capacity = opIndex;
+    // firstNum->digits = calloc(, sizeof(unsigned int));
+
+    // bigInt *firstNum = malloc(opIndex * sizeof(bigInt));
+    // memcpy(firstNum->digits, num->digits,opIndex * sizeof(unsigned int));
+
+    printf("\n%d", firstNum->length);
     fclose(inputFile);
     freeBigInt(num);
     return 0;
